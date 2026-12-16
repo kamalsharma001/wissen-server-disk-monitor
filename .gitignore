@@ -32,7 +32,3 @@ credentials*.json
 Thumbs.db
 .vscode/
 .idea/
-
-# Local assessment brief PDF and open root presentation copy (excluded from GitHub)
-Chandigarh_AI_Question.pdf
-/Wissen_Presentation.pptx
