@@ -19,16 +19,23 @@ python -m pytest -v
 Alerts print only to `stdout` (nothing prints when no rules fire). Warnings and errors go to `stderr`; fatal input/CLI errors exit non-zero.
 
 ## Assumptions for Specification Ambiguities
-- **Missing calendar dates:** `daily_growth_gb` requires `delta_days == 1` (gaps reset the streak); `days_to_full` uses the last `lookback_days` available transitions with `net_growth / elapsed_calendar_days`; `inode_divergence` compares consecutive observed snapshots (and requires a prior baseline snapshot, so it never fires on Day 1).
-- **Re-triggering & history:** All rules re-arm on recovery (including `days_to_full` when `days_left > max_days_left` or `growth <= 0`). `days_to_full` waits for a full `lookback_days` transition window.
-- **Validation & duplicates:** Invalid CSV rows skip with a `stderr` warning; `used_gb > total_gb` is allowed; duplicate `(host, date)` rows keep the latest valid occurrence with a `stderr` warning. Missing columns, duplicate headers, or invalid JSON rules fail fast.
-- **Ordering & formatting:** Alerts sort by `date`, numeric rule IDs (`2` before `10`), non-numeric IDs lexicographically, then `host`. `days_to_full` checks unrounded floats and displays `max(0, floor(days_left))` as `(Xd)`; thresholds omit `.0` on whole numbers.
+
+- **Missing dates:** `daily_growth_gb` resets its streak when a calendar day is missing. `days_to_full` calculates average growth using the actual elapsed days. `inode_divergence` compares consecutive available snapshots and requires a previous snapshot.
+- **Alert re-triggering:** Rules can trigger again after recovery. `days_to_full` also resets when the estimated time to full exceeds the configured limit or growth becomes zero or negative.
+- **Input validation:** Invalid CSV rows are skipped with a warning. Duplicate rows keep the latest valid entry. Missing columns, duplicate headers, and invalid JSON configurations produce errors. Disk usage above total capacity is allowed.
+- **Alert ordering and formatting:** Alerts are sorted by date, then rule ID (numeric IDs first, in numerical order), and host. `days_to_full` uses unrounded values for comparisons and displays the result as whole days. Unnecessary decimal zeros are removed from output.
 
 ## Testing & Verification
 Verified via `python -m pytest -v` (**114 passed**) across `tests/test_loader.py` (70), `tests/test_rules.py` (15), `tests/test_formatter.py` (17), and `tests/test_cli.py` (12), covering rule boundaries, gaps, unsorted/duplicate CSV rows, invalid configs, and subprocess CLI `stdout`/`stderr`/exit codes, plus clean-copy execution with `python -s`.
 
 ## AI Assistance & Corrections
-An AI assistant helped scaffold and implement the modules, tests, examples, and README after edge-case rules were defined. During review and verification, the following real issues were identified and corrected:
-- Initial `monitor/loader.py` did not reject duplicate/whitespace-duplicate CSV headers, duplicate JSON keys, malformed CSV quoting (`strict=True`), `hysteresis_pct > threshold_pct`, and silently discarded extra CSV row fields instead of warning and skipping.
-- Float division `(used_gb / total_gb) * 100.0` and `threshold_pct - hysteresis_pct` caused IEEE-754 boundary misses (e.g., `57/100`, `28.1/100`, `85.2 - 3.1`); switched those calculations to `Decimal`.
-- Updated `monitor/formatter.py` to cast numbers to `float` before `.is_integer()` for Python `< 3.12` compatibility.
+
+AI was used to help build the project, write tests, create sample inputs, and review the implementation.
+
+During testing and code review, we identified and fixed the following issues:
+
+- **CSV and JSON validation:** The initial code did not properly detect duplicate CSV headers, duplicate JSON keys, malformed CSV rows, and some invalid configurations. These checks were added to make input handling more reliable.
+- **Floating-point precision:** Some calculations produced slightly incorrect results at exact threshold boundaries. We corrected this by using Python's standard-library `Decimal` for percentage and hysteresis calculations.
+- **Number formatting:** We fixed a formatting compatibility issue to ensure numbers are displayed correctly across supported Python versions.
+
+All corrections were followed by additional tests and verification.
